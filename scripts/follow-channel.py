@@ -32,8 +32,11 @@ def follow(directory, revision, channel):
     name = lock['nodes'][lock['root']]['inputs']['aurora']
     node = lock['nodes'][name]
     locked = node['locked']
-    if (locked.get('type'), locked.get('owner'), locked.get('repo'), locked.get('rev')) != ('github', OWNER, REPO, revision):
-        raise ValueError(f'the lock does not pin {OWNER}/{REPO} at {revision}')
+    owner = OWNER
+    if channel == 'pinned' and f'"github:techmore/{REPO}/{revision}"' in flake.read_text():
+        owner = 'techmore'
+    if (locked.get('type'), locked.get('owner'), locked.get('repo'), locked.get('rev')) != ('github', owner, REPO, revision):
+        raise ValueError(f'the lock does not pin {owner}/{REPO} at {revision}')
     if channel != 'pinned':
         ref = f'channel-{channel}'
         text = flake.read_text()
@@ -57,6 +60,8 @@ def follow(directory, revision, channel):
                 f'flake.nix to `github:{OWNER}/{REPO}/channel-testing`, remove\n'
                 '`aurora.edge.enable = true;` from machine.nix, and run `sudo aurora-update`.'
             )
+    elif owner == 'techmore':
+        follows = f'KDE test image pinned to {owner}/{REPO} at {revision}. Rebuild from the fork for updates.'
     else:
         follows = (
             f'This system is pinned to {OWNER}/{REPO} at {revision}.\n'

@@ -15,6 +15,11 @@ grub=${5:?built GRUB EFI path required}
 [[ $(id -u) == 0 && $(uname -m) == aarch64 ]]
 profile=nixos-$desktop
 channel=${AURORA_UPDATE_CHANNEL:-testing}
+# The KDE test image must resolve a commit that exists only on this fork.
+if [[ $desktop == kde ]]; then
+  [[ $channel != edge ]] || { echo 'KDE test build requires the non-Edge profile' >&2; exit 1; }
+  channel=pinned
+fi
 [[ $channel =~ ^(pinned|testing|stable|edge)$ ]]
 out=$root/out/$profile-installer
 [[ ! -e $out ]]
@@ -149,7 +154,7 @@ edge = '  aurora.edge.enable = true;\n' if sys.argv[5] == 'edge' else ''
 (out/'flake.nix').write_text('''{
   description = "This Mac's Aurora NixOS configuration";
 
-  inputs.aurora.url = "github:aurora-silicon/nixos-aurora/'''+revision+'''";
+  inputs.aurora.url = "github:''' + ('techmore' if desktop == 'kde' else 'aurora-silicon') + '''/nixos-aurora/'''+revision+'''";
 
   outputs =
     { aurora, ... }:
