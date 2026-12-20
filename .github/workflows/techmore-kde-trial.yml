@@ -1,0 +1,133 @@
+name: Techmore KDE ARM64 trial
+on:
+  push:
+    branches: ['test/kde-command-clipboard-brave']
+    paths: ['.github/workflows/techmore-kde-trial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: >-
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/nixos-aurora' &&
+          'ubicloud-standard-2' || 'ubuntu-24.04' }}
+    outputs:
+      system_ref: ${{ steps.gate.outputs.system_ref }}
+      stage2_ref: ${{ steps.gate.outputs.stage2_ref }}
+    steps:
+      - id: gate
+        env:
+          DESKTOP: kde
+          CHANNEL: pinned
+        run: |
+          [[ "$DESKTOP" =~ ^(kde|gnome|minimal)$ && "$CHANNEL" =~ ^(testing|stable|pinned|edge)$ ]]
+          system_ref=".#nixosConfigurations.aurora-$DESKTOP"
+          stage2_ref=.#checks.aarch64-linux.stage2
+          if [[ "$CHANNEL" == edge ]]; then
+            system_ref+=-edge
+            stage2_ref="$system_ref.config.system.build.auroraStage2"
+          fi
+          printf 'system_ref=%s\nstage2_ref=%s\n' "$system_ref" "$stage2_ref" >> "$GITHUB_OUTPUT"
+  image:
+    # One job builds the closures and assembles the image: an unsigned
+    # closure exported with --no-recursive cannot reference the signed
+    # store paths it leaves out, so the closures/import hop never completed.
+    needs: plan
+    # AURORA_UBICLOUD_ARM64=on: build on Ubicloud (main, not Edge: the Edge payload pin predates
+    # aurora-distributions#125, which
+    # accepts the attestation only from this run's own Ubicloud image job.
+    runs-on: >-
+      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/nixos-aurora' &&
+          github.ref == 'refs/heads/main' && inputs.channel != 'edge' &&
+          'ubicloud-standard-16-arm' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 300
+    env:
+      SYSTEM_REF: ${{ needs.plan.outputs.system_ref }}
+      STAGE2_REF: ${{ needs.plan.outputs.stage2_ref }}
+      IMAGE_CHANNEL: pinned
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check installer generation
+        run: python3 tests/techmore-kde.py
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-experimental-features = auto-allocate-uids cgroups
+            auto-allocate-uids = true
+            use-cgroups = true
+            extra-system-features = uid-range
+            extra-substituters = https://pkgs.aurorasilicon.org/nixos-aurora/cache
+            extra-trusted-public-keys = aurora-nixos-1:ZxmPNEWsrzgXai+W+dlTE8cachb1xaatfXKK8X8go14=
+      - name: Import this commit's verified hardware builds
+        env:
+          DESKTOP: kde
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/import-build-cache.py --output build-import.json --image-channel "$IMAGE_CHANNEL" --desktop "$DESKTOP"
+      # Kernel-derived tools (cpupower and others) are not in the Aurora cache
+      # and need the kernel archive; take every pinned archive from the source
+      # cache (or codeload with Retry-After backoff), verified against
+      # sources.json, instead of fetchurl's three quick retries.
+      - name: Fetch pinned sources with verification and rate-limit backoff
+        run: python3 scripts/prefetch-sources.py --jobs 4
+      - name: Build and verify the pinned system and installer closures
+        run: |
+          nix build --cores 4 --max-jobs 2 --print-build-logs --out-link system "$SYSTEM_REF.config.system.build.toplevel"
+          nix build --out-link installer "$SYSTEM_REF.config.system.build.nixos-install"
+          nix build --out-link aura .#aura
+          nix build --out-link grub "$SYSTEM_REF.pkgs.grub2_efi"
+          # The Stage 2 installed systems refresh on rebuild, checked for the
+          # same aura, the MacBook Neo's device tree and one U-Boot member.
+          nix build --print-build-logs --out-link result-stage2 "$STAGE2_REF"
+          python3 scripts/verify-image-closure.py --proof build-import.json ./system ./installer ./aura ./grub ./result-stage2
+          # dbus-broker logs an error for each D-Bus name it reads twice.
+          python3 scripts/dbus-service-names.py ./system
+          # checks.yml runs the five NixOS VM lifecycle and Steam tests on
+          # dedicated runners for this commit; re-evaluating the flake without
+          # rebuilding VMs avoids repeating ~18 min of serial VM tests per image.
+          nix flake check --no-build --print-build-logs
+      - name: Assemble the installer filesystem bundle
+        env:
+          DESKTOP: kde
+          AURORA_UPDATE_CHANNEL: pinned
+        run: |
+          # The runner image's Microsoft apt source is no longer signed
+          # (HTTP 403). Drop only that source; signature checks stay on.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update
+          sudo apt-get install -y btrfs-progs e2fsprogs dosfstools fdisk zstd
+          sudo env PATH="$PATH" AURORA_UPDATE_CHANNEL="$AURORA_UPDATE_CHANNEL" bash scripts/build-image "$DESKTOP" "$(readlink -f system)" "$(readlink -f installer)" "$(readlink -f aura)" "$(readlink -f grub)" 2>&1 | tee image-build.log
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: success()
+        with:
+          subject-path: out/*-filesystems.tar.zst
+      - name: Attest Edge image proof
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: success() && inputs.channel == 'edge'
+        with:
+          subject-path: out/*-installer/edge-image-proof.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nixos-kde-candidate
+          compression-level: 0
+          path: |
+            image-build.log
+            out/*-filesystems.tar.zst*
+            out/*-installer/image.json
+            out/*-installer/closure.json
+            out/*-installer/edge-image-proof.json
+            build-import.json
+          retention-days: 14
