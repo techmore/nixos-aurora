@@ -75,7 +75,9 @@ jobs:
           DESKTOP: kde
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/import-build-cache.py --output build-import.json --image-channel "$IMAGE_CHANNEL" --desktop "$DESKTOP"
+          # Native-only KDE trial, no x86 guest graphics. Keep normal package verification.
+          nix eval --json .#nixosConfigurations.aurora-kde.config.aurora.fexMesa.enable | grep -Fx false
+          python3 scripts/import-build-cache.py --output build-import.json --packages flatpak-gl kernel mesa audio ucm aura uboot avd-fw alsa-utils lavapipe rusticl firefox
       # Kernel-derived tools (cpupower and others) are not in the Aurora cache
       # and need the kernel archive; take every pinned archive from the source
       # cache (or codeload with Retry-After backoff), verified against

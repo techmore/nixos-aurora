@@ -10,6 +10,9 @@ let
 in
 {
   config = lib.mkIf (config.aurora.desktop == "kde") {
+    # This native desktop trial does not ship the cross-architecture guest overlay.
+    aurora.fexMesa.enable = lib.mkDefault false;
+
     # Intercept before KWin sees Meta+V. Preserve Ctrl and all other Meta keys.
     # This acts on all keyboards, including external Super keys.
     services.keyd = {
