@@ -1,5 +1,24 @@
 { config, lib, pkgs, ... }:
 let
+  touchId = pkgs.writeShellScript "touch-id-setup" ''
+    dialog=${pkgs.kdePackages.kdialog}/bin/kdialog
+    ctl=${pkgs.systemd}/bin/systemctl
+    if "$ctl" is-active --quiet aurora-sep-ready.service &&
+       ${pkgs.systemd}/bin/busctl --system --timeout=10s call net.reactivated.Fprint /net/reactivated/Fprint/Manager net.reactivated.Fprint.Manager GetDefaultDevice >/dev/null; then
+      "$dialog" --title "Touch ID" --yesno "Linux detects the fingerprint reader. Open Users to configure your fingerprints? After a restart, sign in with your password first. Then lock the screen to test Touch ID." || exit 0
+      exec /run/current-system/sw/bin/systemsettings kcm_users
+    fi
+    state=$("$ctl" show -p ActiveState --value aurora-sep-ready.service)
+    case "$state" in
+      failed) reason="Aurora could not activate Touch ID. Keep your existing fingerprints until the sensor and saved records have been checked." ;;
+      active) reason="Aurora started Touch ID, but the fingerprint service did not return a reader." ;;
+      *) reason="The reader is not ready. If you just started Linux, wait 90 seconds and try again." ;;
+    esac
+    details=$(${pkgs.aurora-xart}/bin/aurora-xart status 2>&1 || true)
+    "$dialog" --title "Touch ID" --sorry "$reason
+
+$details"
+  '';
   webApp = name: url: pkgs.makeDesktopItem {
     name = "techmore-" + lib.toLower name;
     desktopName = name;
@@ -26,10 +45,19 @@ in
       };
     };
 
+    # Use Aurora's local authenticator for newly registered passkeys.
+    aurora.fido.enable = lib.mkDefault true;
     hardware.bluetooth.enable = lib.mkDefault true;
     hardware.bluetooth.powerOnBoot = lib.mkDefault true;
     environment.systemPackages = [
       pkgs.brave
+      (pkgs.makeDesktopItem {
+        name = "techmore-touch-id";
+        desktopName = "Touch ID Setup";
+        exec = "${touchId}";
+        icon = "preferences-desktop-user";
+        categories = [ "Settings" ];
+      })
       (webApp "ChatGPT" "https://chatgpt.com/")
       (webApp "Gmail" "https://mail.google.com/")
     ];

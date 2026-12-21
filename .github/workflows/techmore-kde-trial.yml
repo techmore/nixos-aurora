@@ -4,6 +4,9 @@ on:
     branches: ['test/kde-command-clipboard-brave']
     paths: ['.github/workflows/techmore-kde-trial.yml']
   workflow_dispatch:
+concurrency:
+  group: techmore-kde-native-test
+  cancel-in-progress: true
 permissions:
   contents: read
 defaults:
@@ -74,6 +77,8 @@ jobs:
         run: |
           df -h /nix
           nix eval --raw "$SYSTEM_REF.config.system.build.toplevel.drvPath" --show-trace
+          nix eval --json "$SYSTEM_REF.config.aurora.fido.enable" | grep -Fx true
+          nix eval --json "$SYSTEM_REF.config.services.keyd.keyboards.default.settings.meta" | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["c"]=="C-c" and x["v"]=="C-v"'
       - name: Import this commit's verified hardware builds
         env:
           DESKTOP: kde
@@ -93,6 +98,10 @@ jobs:
           df -h /nix
           set -o pipefail
           nix build --cores 4 --max-jobs 2 --print-build-logs --out-link system "$SYSTEM_REF.config.system.build.toplevel" 2>&1 | awk '/^error:|^warning:|^building / { print; fflush() } { lines[NR%100]=$0 } END { for (i=NR-99; i<=NR; i++) if (i>0) print lines[i%100] }'
+          for file in techmore-chatgpt techmore-gmail techmore-touch-id brave-browser; do
+            test -s "system/sw/share/applications/$file.desktop"
+          done
+          test -x system/sw/bin/systemsettings
           nix build --out-link installer "$SYSTEM_REF.config.system.build.nixos-install"
           nix build --out-link aura .#aura
           nix build --out-link grub "$SYSTEM_REF.pkgs.grub2_efi"
