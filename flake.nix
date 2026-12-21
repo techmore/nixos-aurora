@@ -48,11 +48,12 @@
       # rebuilds never touch; every bootloader install refreshes the ESP
       # Stage 2 as update-m1n1 does on ALARM and Fedora (modules/installed.nix).
       nixosModules.installed = ./modules/installed.nix;
+      # Keep the native-only image outside Aurora's cross-profile parity matrix.
+      lib.techmore-kde = (makeSystem "kde").extendModules {
+        modules = [ self.nixosModules.techmore ];
+      };
       nixosConfigurations = {
         aurora-kde = makeSystem "kde";
-        techmore-kde = (makeSystem "kde").extendModules {
-          modules = [ self.nixosModules.techmore ];
-        };
         aurora-gnome = makeSystem "gnome";
         aurora-minimal = makeSystem "minimal";
         aurora-kde-edge = makeEdgeSystem "kde";

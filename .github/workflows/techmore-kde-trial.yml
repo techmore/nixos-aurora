@@ -27,7 +27,7 @@ jobs:
           CHANNEL: pinned
         run: |
           [[ "$DESKTOP" =~ ^(kde|gnome|minimal)$ && "$CHANNEL" =~ ^(testing|stable|pinned|edge)$ ]]
-          system_ref=".#nixosConfigurations.techmore-kde"
+          system_ref=".#lib.techmore-kde"
           stage2_ref=.#checks.aarch64-linux.stage2
           if [[ "$CHANNEL" == edge ]]; then
             system_ref+=-edge
@@ -79,13 +79,14 @@ jobs:
           nix eval --raw "$SYSTEM_REF.config.system.build.toplevel.drvPath" --show-trace
           nix eval --json "$SYSTEM_REF.config.aurora.fido.enable" | grep -Fx true
           nix eval --json "$SYSTEM_REF.config.services.keyd.keyboards.default.settings.meta" | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["c"]=="C-c" and x["v"]=="C-v"'
+          nix flake check --no-build --print-build-logs
       - name: Import this commit's verified hardware builds
         env:
           DESKTOP: kde
           GH_TOKEN: ${{ github.token }}
         run: |
           # Native-only KDE trial, no x86 guest graphics. Keep normal package verification.
-          nix eval --json .#nixosConfigurations.techmore-kde.config.aurora.fexMesa.enable | grep -Fx false
+          nix eval --json .#lib.techmore-kde.config.aurora.fexMesa.enable | grep -Fx false
           python3 scripts/import-build-cache.py --output build-import.json --packages flatpak-gl kernel mesa audio ucm aura uboot avd-fw alsa-utils lavapipe rusticl firefox
       # Kernel-derived tools (cpupower and others) are not in the Aurora cache
       # and need the kernel archive; take every pinned archive from the source
@@ -114,7 +115,6 @@ jobs:
           # checks.yml runs the five NixOS VM lifecycle and Steam tests on
           # dedicated runners for this commit; re-evaluating the flake without
           # rebuilding VMs avoids repeating ~18 min of serial VM tests per image.
-          nix flake check --no-build --print-build-logs
       - name: Assemble the installer filesystem bundle
         env:
           DESKTOP: kde

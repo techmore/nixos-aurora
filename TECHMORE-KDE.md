@@ -4,7 +4,7 @@ Based on Aurora adc86abe7b83b1450e3604e1b9b233b7d3a8abde. Build the non-Edge tec
 
 ## Before a device trial
 
-Run `python3 tests/techmore-kde.py` for the synthetic installer configuration tests. Run `nix build .#nixosConfigurations.techmore-kde.config.system.build.toplevel` on a native builder and verify the generated keyd configuration and desktop files. The system closure alone is not an installer. Use Aurora's image build and validation process. Do not erase an existing system to test an unverified payload.
+Run `python3 tests/techmore-kde.py` for the synthetic installer configuration tests. Run `nix build .#lib.techmore-kde.config.system.build.toplevel` on a native builder and verify the generated keyd configuration and desktop files. The system closure alone is not an installer. Use Aurora's image build and validation process. Do not erase an existing system to test an unverified payload.
 
 ## Acceptance tests
 
