@@ -77,24 +77,34 @@ def check_initrd(path):
         raise ValueError('the image initrd does not carry ' + ', '.join(missing))
 
 
-def check(root):
+def check(root, *, native_kde=False):
     data = json.loads(root.text(f'{root.etc}/aurora/parity.json') or '{}')
     defaults = data.get('defaults', {})
     required = {'skipLockedControls', 'initrdSequencer', 'malcontentSignal', 'flatpakGL', 'fexMesa'}
-    if data.get('schema') != 1 or set(defaults) != required or not all(value is True for value in defaults.values()):
-        raise ValueError('the image does not enable every Aurora parity default')
+    expected = dict.fromkeys(required, True)
+    if native_kde:
+        expected['fexMesa'] = False
+        if 'fexMesa' not in data or data['fexMesa'] is not None:
+            raise ValueError('native KDE must not carry a guest Mesa path')
+        for app in ('techmore-chatgpt', 'techmore-gmail', 'techmore-touch-id', 'brave-browser'):
+            if not root.path(f'{root.system}/sw/share/applications/{app}.desktop').is_file():
+                raise ValueError(f'missing KDE launcher: {app}')
+    if data.get('schema') != 1 or set(defaults) != required or any(defaults[k] is not v for k, v in expected.items()):
+        raise ValueError(f'unexpected image defaults: {defaults!r}')
     payloads = [
             ('kernel', 'aurora-source-commit', data['kernelCommit']),
             ('mesa', '.aurora-mesa-commit', data['mesaCommit']),
             ('audio', '.aurora-audio-commit', data['audioCommit']),
             ('ucm', '.aurora-ucm-commit', data['ucmCommit']),
             ('fexMesa', '.aurora-mesa-commit', data['mesaCommit'])]
+    if native_kde:
+        payloads = [item for item in payloads if item[0] != 'fexMesa']
     payloads.extend(('flatpakGL', f'aurora-mesa-commit.{branch}', data['mesaCommit'])
                     for branch in FLATPAK_BRANCHES)
     for key, file, commit in payloads:
         if (root.text(f'{data[key]}/{file}') or '').strip() != commit:
             raise ValueError(f'{key}/{file}: missing or stale image payload')
-    for arch in ('lib64', 'lib'):
+    for arch in (() if native_kde else ('lib64', 'lib')):
         # Either Mesa name: libvulkan_aurora.so, or libvulkan_asahi.so before the rename.
         if not any(root.path(f'{data["fexMesa"]}/usr/{arch}/libvulkan_{name}.so').is_file()
                    for name in ('aurora', 'asahi')):
@@ -121,6 +131,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', required=True)
     parser.add_argument('--system', required=True)
+    parser.add_argument('--native-kde', action='store_true')
     args = parser.parse_args()
-    check(basics.Root(args.root, args.system))
+    check(basics.Root(args.root, args.system), native_kde=args.native_kde)
     print('aurora parity: image payloads and initrd: ok')

@@ -111,7 +111,9 @@ nomatch -aE '\(,gpt[0-9]+\)/grub' "$target/boot/efi/EFI/BOOT/BOOTAA64.EFI"
 python3 "$root/scripts/check-basics.py" --profile "$desktop" --root "$target" --system "$system" \
   --esp "$target/boot/efi" --boot-dir "$target/boot" --boot-uuid "$boot_uuid" --efi-uuid "$efi_uuid" \
   --root-uuid "$root_uuid"
-python3 "$root/scripts/check-parity.py" --root "$target" --system "$system"
+parity_args=()
+if [[ $desktop == kde ]]; then parity_args+=(--native-kde); fi
+python3 "$root/scripts/check-parity.py" "${parity_args[@]}" --root "$target" --system "$system"
 if [[ $desktop == kde ]]; then
   # Plasma Setup writes its setup user's autologin for Plasma Login only while
   # systemd reports plasmalogin.service enabled (else it writes SDDM's, and no
