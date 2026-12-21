@@ -70,6 +70,10 @@ jobs:
             extra-system-features = uid-range
             extra-substituters = https://pkgs.aurorasilicon.org/nixos-aurora/cache
             extra-trusted-public-keys = aurora-nixos-1:ZxmPNEWsrzgXai+W+dlTE8cachb1xaatfXKK8X8go14=
+      - name: Check the complete KDE configuration before downloading packages
+        run: |
+          df -h /nix
+          nix eval --raw "$SYSTEM_REF.config.system.build.toplevel.drvPath" --show-trace
       - name: Import this commit's verified hardware builds
         env:
           DESKTOP: kde
