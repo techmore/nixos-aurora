@@ -166,7 +166,7 @@ edge = '  aurora.edge.enable = true;\n' if sys.argv[5] == 'edge' else ''
           aurora.nixosModules.default
           aurora.nixosModules.image
           aurora.nixosModules.installed
-          {
+''' + ('          aurora.nixosModules.techmore\n' if desktop == 'kde' else '') + '''          {
             nixpkgs.overlays = [
               aurora.inputs.apple-silicon.overlays.default
               aurora.overlays.default

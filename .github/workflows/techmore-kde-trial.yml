@@ -27,7 +27,7 @@ jobs:
           CHANNEL: pinned
         run: |
           [[ "$DESKTOP" =~ ^(kde|gnome|minimal)$ && "$CHANNEL" =~ ^(testing|stable|pinned|edge)$ ]]
-          system_ref=".#nixosConfigurations.aurora-$DESKTOP"
+          system_ref=".#nixosConfigurations.techmore-kde"
           stage2_ref=.#checks.aarch64-linux.stage2
           if [[ "$CHANNEL" == edge ]]; then
             system_ref+=-edge
@@ -85,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Native-only KDE trial, no x86 guest graphics. Keep normal package verification.
-          nix eval --json .#nixosConfigurations.aurora-kde.config.aurora.fexMesa.enable | grep -Fx false
+          nix eval --json .#nixosConfigurations.techmore-kde.config.aurora.fexMesa.enable | grep -Fx false
           python3 scripts/import-build-cache.py --output build-import.json --packages flatpak-gl kernel mesa audio ucm aura uboot avd-fw alsa-utils lavapipe rusticl firefox
       # Kernel-derived tools (cpupower and others) are not in the Aurora cache
       # and need the kernel archive; take every pinned archive from the source

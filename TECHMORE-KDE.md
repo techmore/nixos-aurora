@@ -1,10 +1,10 @@
 # KDE trial image
 
-Based on Aurora adc86abe7b83b1450e3604e1b9b233b7d3a8abde. Build the non-Edge aurora-kde profile on native aarch64-linux. The KDE installer pins this fork's exact commit. It does not track a rolling update channel. Keep this branch accessible while building and testing.
+Based on Aurora adc86abe7b83b1450e3604e1b9b233b7d3a8abde. Build the non-Edge techmore-kde profile on native aarch64-linux. The KDE installer pins this fork's exact commit. It does not track a rolling update channel. Keep this branch accessible while building and testing.
 
 ## Before a device trial
 
-Run `python3 tests/techmore-kde.py` for the synthetic installer configuration tests. Run `nix build .#nixosConfigurations.aurora-kde.config.system.build.toplevel` on a native builder and verify the generated keyd configuration and desktop files. The system closure alone is not an installer. Use Aurora's image build and validation process. Do not erase an existing system to test an unverified payload.
+Run `python3 tests/techmore-kde.py` for the synthetic installer configuration tests. Run `nix build .#nixosConfigurations.techmore-kde.config.system.build.toplevel` on a native builder and verify the generated keyd configuration and desktop files. The system closure alone is not an installer. Use Aurora's image build and validation process. Do not erase an existing system to test an unverified payload.
 
 ## Acceptance tests
 

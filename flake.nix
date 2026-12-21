@@ -34,6 +34,7 @@
       };
     in {
       overlays.default = import ./overlay.nix;
+      nixosModules.techmore = ./modules/techmore-kde.nix;
       nixosModules.image = ./modules/image.nix;
       nixosModules.default = ./modules/aurora.nix;
       # Decoupled Apple Silicon hardware-only module for hosts that bring their
@@ -49,6 +50,9 @@
       nixosModules.installed = ./modules/installed.nix;
       nixosConfigurations = {
         aurora-kde = makeSystem "kde";
+        techmore-kde = (makeSystem "kde").extendModules {
+          modules = [ self.nixosModules.techmore ];
+        };
         aurora-gnome = makeSystem "gnome";
         aurora-minimal = makeSystem "minimal";
         aurora-kde-edge = makeEdgeSystem "kde";

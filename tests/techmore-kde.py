@@ -20,6 +20,7 @@ for profile in ("kde", "gnome", "minimal"):
                        input=body, text=True, check=True)
         flake = folder / "flake.nix"
         assert f'github:{owner}/nixos-aurora/{revision}' in flake.read_text()
+        assert ("aurora.nixosModules.techmore" in flake.read_text()) == (profile == "kde")
         locked = dict(type="github", owner=owner, repo="nixos-aurora", rev=revision)
         lock = folder / "flake.lock"
         def check_lock():
