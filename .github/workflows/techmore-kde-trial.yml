@@ -90,7 +90,9 @@ jobs:
         run: python3 scripts/prefetch-sources.py --jobs 4
       - name: Build and verify the pinned system and installer closures
         run: |
-          nix build --cores 4 --max-jobs 2 --print-build-logs --out-link system "$SYSTEM_REF.config.system.build.toplevel"
+          df -h /nix
+          set -o pipefail
+          nix build --cores 4 --max-jobs 2 --print-build-logs --out-link system "$SYSTEM_REF.config.system.build.toplevel" 2>&1 | awk '/^error:|^warning:|^building / { print; fflush() } { lines[NR%100]=$0 } END { for (i=NR-99; i<=NR; i++) if (i>0) print lines[i%100] }'
           nix build --out-link installer "$SYSTEM_REF.config.system.build.nixos-install"
           nix build --out-link aura .#aura
           nix build --out-link grub "$SYSTEM_REF.pkgs.grub2_efi"
@@ -124,6 +126,9 @@ jobs:
         if: success() && inputs.channel == 'edge'
         with:
           subject-path: out/*-installer/edge-image-proof.json
+      - name: Check remaining build space
+        if: always()
+        run: df -h /nix
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
